@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interactive Conic Sections Visualizer</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: #f5f7fa;
+            color: #333;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+            margin: 0;
+        }
+        h1 { margin-bottom: 5px; color: #2c3e50; }
+        .container {
+            background: white;
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.05);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            width: 100%;
+            max-width: 700px;
+        }
+        .controls {
+            width: 100%;
+            margin-bottom: 20px;
+        }
+        .slider-group {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 15px;
+        }
+        label { font-weight: bold; min-width: 120px; }
+        input[type="range"] {
+            flex-grow: 1;
+            margin: 0 15px;
+            cursor: pointer;
+        }
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 10px;
+            width: 100%;
+            background: #edf2f7;
+            padding: 12px;
+            border-radius: 8px;
+            box-sizing: border-box;
+            font-family: monospace;
+            font-size: 14px;
+        }
+        canvas {
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            background-color: #fafbfc;
+            margin-top: 10px;
+        }
+        .legend {
+            display: flex;
+            gap: 15px;
+            margin-top: 10px;
+            font-size: 13px;
+        }
+        .legend-item { display: flex; align-items: center; gap: 5px; }
+        .bullet { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+    </style>
+</head>
+<body>
+
+    <h1>Conic Sections & The Directrix</h1>
+    <p style="text-align: center; max-width: 600px; margin-top: 0; color: #666;">
+        Watch how the directrix smoothly moves from infinity (circle) toward the center, morphing the shape!
+    </p>
+
+    <div class="container">
+        <div class="controls">
+            <div class="slider-group">
+                <label id="ecc-label">Eccentricity (e): 0.00</label>
+                <input type="range" id="ecc-slider" min="0" max="2" step="0.01" value="0">
+            </div>
+            <div class="stats">
+                <div>Shape: <span id="shape-type" style="font-weight: bold; color: #3182ce;">Circle</span></div>
+                <div>Focus 1 (F1): <span id="f1-val">(0, 0)</span></div>
+                <div>Focus 2 (F2): <span id="f2-val">(0, 0)</span></div>
+                <div>Directrix 1 (D1): <span id="d1-val">Infinity</span></div>
+            </div>
+        </div>
+
+        <canvas id="conicCanvas" width="600" height="400"></canvas>
+
+        <div class="legend">
+            <div class="legend-item"><span class="bullet" style="background: #e53e3e;"></span> Focus</div>
+            <div class="legend-item"><span class="bullet" style="background: #3182ce;"></span> Curve</div>
+            <div class="legend-item"><span class="bullet" style="background: #dd6b20; border-radius: 0; width: 12px; height: 2px;"></span> Directrix</div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('conicCanvas');
+        const ctx = canvas.getContext('2d');
+        const slider = document.getElementById('ecc-slider');
+        const eccLabel = document.getElementById('ecc-label');
+        const shapeType = document.getElementById('shape-type');
+        const f1Val = document.getElementById('f1-val');
+        const f2Val = document.getElementById('f2-val');
+        const d1Val = document.getElementById('d1-val');
+
+        // Physics/Geometry constants
+        const centerX = canvas.width / 2;
+        const centerY = canvas.height / 2;
+        const scale = 120; // 1 unit = 120 pixels
+        const fixed_a = 1.0; // keep semi-major axis or vertex reference stable
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // Draw Grid Lines (Axes)
+            ctx.strokeStyle = '#e2e8f0';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(0, centerY); ctx.lineTo(canvas.width, centerY);
+            ctx.moveTo(centerX, 0); ctx.lineTo(centerX, canvas.height);
+            ctx.stroke();
+
+            const e = parseFloat(slider.value);
+            eccLabel.innerText = `Eccentricity (e): ${e.toFixed(2)}`;
+
+            let type = "";
+            let f1x = 0, f2x = 0, d1x = Infinity;
+
+            ctx.lineWidth = 2.5;
+            ctx.strokeStyle = '#3182ce'; // Curve color
+
+            if (e === 0) {
+                // CIRCLE
+                type = "Circle";
+                f1x = 0; f2x = 0; d1x = Infinity;
+
+                ctx.beginPath();
+                ctx.arc(centerX, centerY, fixed_a * scale, 0, 2 * Math.PI);
+                ctx.stroke();
+
+            } else if (e > 0 && e < 1) {
+                // ELLIPSE
+                type = "Ellipse";
+                // c = a * e
+                const c = fixed_a * e; 
+                const b = fixed_a * Math.sqrt(1 - e * e);
+                f1x = c;
+                f2x = -c;
+                d1x = fixed_a / e; // d = a / e
+
+                ctx.beginPath();
+                ctx.ellipse(centerX, centerY, fixed_a * scale, b * scale, 0, 0, 2 * Math.PI);
+                ctx.stroke();
+
+            } else if (e === 1) {
+                // PARABOLA
+                type = "Parabola";
+                // To keep the transition smooth, let vertex be at (-fixed_a, 0) relative to center
+                // y^2 = 4px -> let's pin vertex at x = -40, focus at x = 40 relative to vertex
+                const p = 0.5; 
+                const vertexX = -0.5; 
+                f1x = vertexX + p;   // Focus 1
+                f2x = -Infinity;     // Lost to infinity!
+                d1x = vertexX - p;   // Directrix
+
+                ctx.beginPath();
+                for (let xPixel = 0; xPixel < canvas.width; xPixel++) {
+                    const x = (xPixel - centerX) / scale;
+                    const xRel = x - vertexX;
+                    if (xRel >= 0) {
+                        const y = Math.sqrt(4 * p * xRel);
+                        if (xPixel === 0) ctx.moveTo(xPixel, centerY - y * scale);
+                        else ctx.lineTo(xPixel, centerY - y * scale);
+                    }
+                }
+                for (let xPixel = canvas.width - 1; xPixel >= 0; xPixel--) {
+                    const x = (xPixel - centerX) / scale;
+                    const xRel = x - vertexX;
+                    if (xRel >= 0) {
+                        const y = Math.sqrt(4 * p * xRel);
+                        ctx.lineTo(xPixel, centerY + y * scale);
+                    }
+                }
+                ctx.stroke();
+
+            } else if (e > 1) {
+                // HYPERBOLA
+                type = "Hyperbola";
+                const a = 0.6; // Scale down slightly to fit hyperbola on screen
+                const c = a * e;
+                const b = a * Math.sqrt(e * e - 1);
+                f1x = c;
+                f2x = -c;
+                d1x = a / e;
+
+                // Right Branch
+                ctx.beginPath();
+                let started = false;
+                for (let yPixel = 0; yPixel < canvas.height; yPixel++) {
+                    const y = (yPixel - centerY) / scale;
+                    // x = a * sqrt(1 + y^2/b^2)
+                    const x = a * Math.sqrt(1 + (y*y)/(b*b));
+                    const xPixel = centerX + x * scale;
+                    if (!started) { ctx.moveTo(xPixel, yPixel); started = true; }
+                    else ctx.lineTo(xPixel, yPixel);
+                }
+                ctx.stroke();
+
+                // Left Branch
+                ctx.beginPath();
+                started = false;
+                for (let yPixel = 0; yPixel < canvas.height; yPixel++) {
+                    const y = (yPixel - centerY) / scale;
+                    const x = -a * Math.sqrt(1 + (y*y)/(b*b));
+                    const xPixel = centerX + x * scale;
+                    if (!started) { ctx.moveTo(xPixel, yPixel); started = true; }
+                    else ctx.lineTo(xPixel, yPixel);
+                }
+                ctx.stroke();
+            }
+
+            // Update DOM text
+            shapeType.innerText = type;
+            f1Val.innerText = `(${f1x.toFixed(2)}, 0)`;
+            f2Val.innerText = isFinite(f2x) ? `(${f2x.toFixed(2)}, 0)` : "Infinity";
+            d1Val.innerText = isFinite(d1x) ? `x = ${d1x.toFixed(2)}` : "Infinity (Too far)";
+
+            // Draw Foci (Red Dots)
+            ctx.fillStyle = '#e53e3e';
+            if (isFinite(f1x)) {
+                ctx.beginPath(); ctx.arc(centerX + f1x * scale, centerY, 5, 0, 2 * Math.PI); ctx.fill();
+            }
+            if (isFinite(f2x)) {
+                ctx.beginPath(); ctx.arc(centerX + f2x * scale, centerY, 5, 0, 2 * Math.PI); ctx.fill();
+            }
+
+            // Draw Directrix (Orange Dashed Line)
+            if (isFinite(d1x)) {
+                ctx.strokeStyle = '#dd6b20';
+                ctx.lineWidth = 2;
+                ctx.setLineDash([6, 4]);
+                ctx.beginPath();
+                ctx.moveTo(centerX + d1x * scale, 0);
+                ctx.lineTo(centerX + d1x * scale, canvas.height);
+                ctx.stroke();
+                ctx.setLineDash([]); // Reset
+                
+                // Draw matching secondary directrix for Ellipse/Hyperbola
+                if (type === "Ellipse" || type === "Hyperbola") {
+                    ctx.strokeStyle = '#dd6b20';
+                    ctx.lineWidth = 1; // thinner for the secondary one
+                    ctx.setLineDash([3, 3]);
+                    ctx.beginPath();
+                    ctx.moveTo(centerX - d1x * scale, 0);
+                    ctx.lineTo(centerX - d1x * scale, canvas.height);
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+                }
+            }
+        }
+
+        slider.addEventListener('input', draw);
+        draw(); // initial draw
+    </script>
+</body>
+</html>
